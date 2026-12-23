@@ -2,6 +2,10 @@
 
 **Integrantes:** Artur Lima Melo, Caio Lucas Alves de Oliveira
 
+Foi utilizada inteligência artificial como apoio na elaboração e no refinamento dos prompts, na construção da expressão regular e na identificação de possíveis casos de erro.
+
+Os testes foram executados em Python para verificar se a expressão atendia aos requisitos. A solução foi revisada para compreender o funcionamento dos recursos utilizados e validar os resultados.
+
 ## 1. Requisito em linguagem natural
 
 O objetivo é desenvolver uma expressão regular em Python capaz de identificar códigos de chamados no formato `CH-` seguido de exatamente quatro algarismos.
@@ -186,9 +190,3 @@ Saída esperada:
 A expressão reconhece apenas códigos com o prefixo maiúsculo `CH-` e quatro algarismos ASCII. Não reconhece formatos diferentes, como `ch-2048`, `CH-12345` ou `CH-20A8`.
 
 Como `\w` também considera caracteres Unicode que são classificados como caracteres de palavra, a expressão impede que letras acentuadas fiquem imediatamente junto do código. Caso o formato dos códigos seja alterado, será necessário adaptar a expressão regular.
-
-### Declaração de uso de IA
-
-Foi utilizada inteligência artificial como apoio na elaboração e no refinamento dos prompts, na construção da expressão regular e na identificação de possíveis casos de erro.
-
-Os testes foram executados em Python para verificar se a expressão atendia aos requisitos. A solução foi revisada para compreender o funcionamento dos recursos utilizados e validar os resultados.
