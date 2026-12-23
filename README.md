@@ -1,194 +1,367 @@
-# Engenharia de prompts e expressões regulares em Python
+# Relato — Engenharia de Prompts e Expressões Regulares em Python
 
-## Informações gerais
+**Integrantes:** [preencher com os nomes dos integrantes]
 
-- **Público-alvo**: estudantes da disciplina de **Sistemas Operacionais** do curso de [TADS](https://diatinf.ifrn.edu.br/cursos/tecnologia-em-analise-e-desenvolvimento-de-sistemas/) na [DIATINF](https://diatinf.ifrn.edu.br/).
-- **Professor**: [L. A. Minora](https://github.com/leonardo-minora/).
-- **Duração**: 90 minutos.
-- **Objetivo geral**: praticar engenharia de prompts para criar, testar e revisar expressões regulares em Python, compreendendo seus limites e riscos.
-- **Objetivos de aprendizagem**:
-  - Aplicar o ciclo iterativo **prompt → teste → diagnóstico → novo prompt**.
-  - Escrever prompts de depuração que incluam entrada, resultado obtido e resultado esperado.
-  - Avaliar regex geradas por IA quanto à corretude, legibilidade, casos de borda e desempenho.
-  - Usar quantificadores não gulosos, *lookahead*, *lookbehind* e `re.VERBOSE`.
-  - Reconhecer situações em que uma regex não é a ferramenta adequada.
+## 1. Requisito em linguagem natural
 
----
+O objetivo é desenvolver uma expressão regular em Python capaz de identificar códigos de chamados no formato `CH-` seguido de exatamente quatro algarismos.
 
-## Conceito central
+A expressão deve reconhecer os códigos mesmo quando estiverem acompanhados de pontuação, parênteses ou outros separadores. Também deve impedir correspondências parciais quando houver letras, números ou sublinhados imediatamente antes ou depois do código.
 
-**Refinamento iterativo e verificação.** Uma resposta gerada por IA é uma **hipótese**, não uma solução automaticamente correta. O estudante deve testar a regex, identificar um caso que falhou e fornecer à IA evidências concretas: a entrada, a saída obtida e a saída esperada. Depois, deve testar novamente a proposta revisada.
+### Exemplos positivos
 
-Regex também têm limites. Por exemplo, não são uma ferramenta adequada para analisar estruturas aninhadas arbitrárias, como HTML com tags aninhadas; nesse caso, prefira um parser específico.
+- `CH-2048`
+- `(CH-0007)`
+- `Chamado CH-1234 aberto.`
+- `Códigos CH-1001 e CH-1002.`
 
-## Resumo
+### Exemplos negativos
 
-Prompts melhoram quando incorporam evidências reais e critérios claros. Regex geradas por IA devem ser revisadas antes de serem usadas: precisam funcionar nos casos previstos, ser compreensíveis, evitar falsos positivos e ter desempenho aceitável. Dados pessoais reais não devem ser enviados a serviços de IA.
+- `XCH-2048`: possui uma letra antes do código.
+- `CH-20480`: possui cinco algarismos.
+- `CH-20A8`: contém uma letra entre os algarismos.
+- `CH-99`: possui apenas dois algarismos.
+- `ID_CH-2048`: possui um sublinhado antes do código.
 
----
+## 2. Evolução dos prompts e das respostas
 
-## Roteiro da aula (90 minutos)
+### Prompt inicial
 
-| Etapa | Tempo | Atividade |
-|---|---:|---|
-| Exposição dialogada | 30 min | Engenharia de prompts, ciclo iterativo, fundamentos de regex e limites/riscos. |
-| Prática guiada | 40 min | Em duplas, solicitar uma regex, criar testes, diagnosticar falhas e iterar. |
-| Trabalho livre e socialização | 20 min | Desafio de extensão, revisão por pares e registro das decisões. |
+O primeiro pedido foi genérico, solicitando uma expressão regular para encontrar códigos no formato `CH-0000`.
 
-### 1. Exposição dialogada — 30 minutos
+Essa solicitação não apresentava todos os critérios necessários, como a quantidade exata de algarismos e a proibição de correspondências parciais.
 
-1. **Abertura e problema (5 min)**: apresentar uma tarefa simples de extração de códigos e perguntar como saber se a resposta da IA está correta.
-2. **Prompt com contexto e critérios (8 min)**: comparar um pedido vago (“faça uma regex”) com um pedido que especifica linguagem, formato, exemplos positivos e negativos e restrições.
-3. **Ciclo de depuração (7 min)**: mostrar como comunicar um contraexemplo com entrada, saída atual e resultado esperado.
-4. **Recursos e limites (7 min)**: demonstrar guloso/não guloso, lookarounds e `re.VERBOSE`; discutir falsos positivos, backtracking e quando escolher outra ferramenta.
-5. **Ética e transição à prática (3 min)**: não compartilhar dados pessoais reais e informar/citar o uso de IA conforme as orientações da disciplina.
-
-### 2. Prática guiada — 40 minutos
-
-Trabalhem em duplas. Uma pessoa conduz os prompts e a outra atua como revisora, conferindo os testes e questionando os casos de borda. Troquem de papel na segunda iteração.
-
-#### Desafio: extrair códigos de chamados
-
-Considere que um sistema registra identificadores no formato `CH-` seguido de exatamente quatro algarismos ASCII, por exemplo `CH-2048`. A tarefa é encontrar identificadores válidos em um texto sem aceitar correspondências parciais dentro de sequências maiores.
-
-**Etapa A — Especificar e pedir uma hipótese (8 min)**
-
-Antes de consultar a IA, escreva os requisitos e pelo menos três exemplos válidos e três inválidos. Em seguida, use um prompt como este:
-
-> Você é um assistente de programação que explica suas decisões. Em Python, proponha uma expressão regular para localizar códigos no formato `CH-` seguido de exatamente quatro algarismos ASCII. Não aceite correspondências parciais quando houver letras ou algarismos imediatamente antes ou depois do código. Considere estes exemplos: positivos `CH-2048`, `(CH-0007)`; negativos `XCH-2048`, `CH-20480`, `CH-20A8`. Explique cada parte da regex, apresente uma versão legível com `re.VERBOSE` e sugira pelo menos três casos de borda. Não afirme que a solução está correta sem testá-la.
-
-**Etapa B — Testar a hipótese (10 min)**
-
-Rode o código localmente. Não use dados pessoais ou registros reais. Compare todos os resultados com o comportamento esperado e acrescente casos como texto vazio, código no começo/fim, pontuação adjacente, letras acentuadas e códigos repetidos.
-
-Exemplo de estrutura para os testes:
+Uma primeira expressão possível seria:
 
 ```python
 import re
 
-PADRAO = re.compile(r"""
-    (?<![A-Za-z0-9])  # não começar no meio de uma sequência alfanumérica
-    CH-
-    [0-9]{4}          # quatro algarismos ASCII
-    (?![A-Za-z0-9])   # não terminar no meio de uma sequência alfanumérica
-""", re.VERBOSE)
+padrao = re.compile(r"CH-[0-9]{4}")
+```
 
-casos = {
-    "Chamado CH-2048 aberto": ["CH-2048"],
+Esse padrão identifica o prefixo `CH-` seguido de quatro algarismos, mas não verifica os caracteres imediatamente anteriores e posteriores ao código.
+
+### Prompt estruturado
+
+O pedido foi refinado para especificar:
+
+- O prefixo deve ser exatamente `CH-`.
+- Devem existir exatamente quatro algarismos ASCII.
+- Devem ser aceitos separadores como espaços e pontuação.
+- Não pode haver letras, números ou sublinhados imediatamente antes ou depois do código.
+- A expressão deve funcionar com textos que contenham vários códigos.
+
+A primeira hipótese refinada foi:
+
+```python
+PADRAO_INICIAL = re.compile(
+    r"(?<![A-Za-z0-9_])CH-[0-9]{4}(?![A-Za-z0-9_])"
+)
+```
+
+Essa expressão considera letras ASCII, números e sublinhados nas verificações de limite.
+
+## 3. Testes, contraexemplo e refinamento
+
+Durante os testes, foi identificado um problema com caracteres acentuados.
+
+### Contraexemplo
+
+Entrada:
+
+`Código ÁCH-2048 invalidado`
+
+Resultado da primeira hipótese:
+
+```text
+['CH-2048']
+```
+
+Resultado esperado:
+
+```text
+[]
+```
+
+O problema ocorreu porque `[A-Za-z]` considera apenas letras ASCII sem acentos.
+
+### Refinamento do prompt
+
+Foi solicitado que a expressão também considerasse caracteres Unicode, impedindo que códigos fossem identificados quando estivessem junto de letras acentuadas.
+
+A expressão foi refinada para:
+
+```python
+PADRAO_FINAL = re.compile(
+    r"""
+    (?<!\w)
+    CH-
+    [0-9]{4}
+    (?!\w)
+    """,
+    re.VERBOSE,
+)
+```
+
+A utilização de `\w` permite considerar letras Unicode, números e o caractere `_`.
+
+### Casos de teste
+
+| Entrada | Resultado esperado |
+|---|---|
+| `CH-2048` | `CH-2048` |
+| `(CH-0007)` | `CH-0007` |
+| `CH-1001 e CH-1002` | Ambos os códigos |
+| `XCH-2048` | Nenhum |
+| `CH-20480` | Nenhum |
+| `CH-20A8` | Nenhum |
+| `CH-99` | Nenhum |
+| `ÁCH-2048` | Nenhum |
+| `CH-2048ç` | Nenhum |
+| `ID_CH-2048` | Nenhum |
+| `CH-１２３４` | Nenhum |
+| Texto vazio | Nenhum |
+
+Também foram testados códigos repetidos, códigos no início e no fim do texto e códigos acompanhados de pontuação.
+
+**Resultado:** os 15 testes automatizados implementados no arquivo `main.py` passaram.
+
+## 4. Revisão de legibilidade, riscos e alternativas
+
+### Legibilidade
+
+A versão final utiliza `re.VERBOSE`, que permite organizar a expressão em várias linhas e adicionar comentários. Isso facilita a compreensão e a manutenção do código.
+
+### Quantificadores e verificações
+
+- `[0-9]{4}` exige exatamente quatro algarismos ASCII.
+- `(?<!\w)` verifica se não existe um caractere de palavra imediatamente antes do código.
+- `(?!\w)` verifica se não existe um caractere de palavra imediatamente depois.
+- `re.VERBOSE` permite escrever a expressão de maneira mais organizada.
+
+Os trechos `(?<!\w)` e `(?!\w)` são, respectivamente, lookbehind negativo e lookahead negativo. Eles verificam os limites sem consumir os caracteres vizinhos.
+
+### Desempenho e riscos
+
+A expressão utiliza uma estrutura simples, com verificações de posição e uma quantidade fixa de algarismos. Não possui repetições complexas ou alternativas aninhadas que provoquem backtracking excessivo. Portanto, o risco de ReDoS nesse padrão é baixo.
+
+### Alternativa sem regex
+
+Para esse problema específico, também seria possível utilizar métodos de string do Python, como `split()` e verificações com `startswith()`. Entretanto, a expressão regular torna mais simples localizar vários códigos dentro de um texto maior.
+
+Regex não é a melhor opção para todas as situações. Estruturas aninhadas, como HTML e XML, devem ser tratadas preferencialmente com parsers específicos. Para dados estruturados, como JSON, também é melhor utilizar o parser apropriado.
+
+## 5. Versão final, limitações e declaração de uso de IA
+
+### Versão final
+
+```python
+import re
+
+PADRAO_FINAL = re.compile(
+    r"""
+    (?<!\w)     # Não pode haver letra, dígito ou "_" imediatamente antes
+    CH-         # Prefixo fixo em maiúsculo
+    [0-9]{4}    # Exatamente quatro algarismos ASCII
+    (?!\w)      # Não pode haver letra, dígito ou "_" imediatamente depois
+    """,
+    re.VERBOSE,
+)
+
+texto = "Chamados CH-2048 e CH-0007 foram registrados."
+
+codigos = PADRAO_FINAL.findall(texto)
+
+print(codigos)
+```
+
+Saída esperada:
+
+```text
+['CH-2048', 'CH-0007']
+```
+
+### Limitações
+
+A expressão reconhece apenas códigos com o prefixo maiúsculo `CH-` e quatro algarismos ASCII. Não reconhece formatos diferentes, como `ch-2048`, `CH-12345` ou `CH-20A8`.
+
+Como `\w` também considera caracteres Unicode que são classificados como caracteres de palavra, a expressão impede que letras acentuadas fiquem imediatamente junto do código. Caso o formato dos códigos seja alterado, será necessário adaptar a expressão regular.
+
+### Declaração de uso de IA
+
+Foi utilizada inteligência artificial como apoio na elaboração e no refinamento dos prompts, na construção da expressão regular e na identificação de possíveis casos de erro.
+
+Os testes foram executados em Python para verificar se a expressão atendia aos requisitos. A solução foi revisada para compreender o funcionamento dos recursos utilizados e validar os resultados.
+
+## 6. Simulação do chat com a IA
+
+A seguir, apresenta-se uma simulação das interações que representam as solicitações feitas à inteligência artificial durante as etapas de desenvolvimento da atividade.
+
+**Observação:** este diálogo é fictício e foi elaborado para documentar didaticamente o processo de refinamento da solução. Não representa um histórico literal de mensagens.
+
+### 6.1. Primeiro pedido: criação da expressão regular
+
+**Usuário:**
+
+Preciso criar uma expressão regular em Python para identificar códigos de chamados no formato `CH-` seguido de quatro números. Pode me ajudar a montar essa expressão?
+
+**IA:**
+
+Uma primeira solução seria:
+
+```python
+import re
+
+padrao = re.compile(r"CH-[0-9]{4}")
+```
+
+Esse padrão procura o prefixo `CH-` seguido de exatamente quatro algarismos. Entretanto, ele ainda pode encontrar correspondências parciais dentro de textos maiores.
+
+### 6.2. Segundo pedido: melhorar os critérios
+
+**Usuário:**
+
+Quero evitar correspondências parciais. Por exemplo, `XCH-2048` e `CH-20480` não devem ser reconhecidos. Também quero aceitar códigos entre parênteses ou acompanhados de pontuação. Como podemos melhorar?
+
+**IA:**
+
+Podemos utilizar lookbehind e lookahead negativos para verificar os caracteres imediatamente anteriores e posteriores ao código.
+
+Uma primeira hipótese seria:
+
+```python
+import re
+
+padrao = re.compile(
+    r"(?<![A-Za-z0-9_])CH-[0-9]{4}(?![A-Za-z0-9_])"
+)
+```
+
+Assim, o padrão impede que letras ASCII, números ou sublinhados estejam imediatamente antes ou depois do código.
+
+### 6.3. Terceiro pedido: identificar problemas nos testes
+
+**Usuário:**
+
+Testei a expressão com o texto `Código ÁCH-2048 invalidado`, mas ela reconheceu `CH-2048`. Isso deveria ser inválido, pois existe uma letra antes do código. Como corrigir?
+
+**IA:**
+
+O problema é que `[A-Za-z]` considera apenas letras ASCII sem acentos.
+
+Em Python, podemos utilizar `\w`, que considera letras Unicode, números e o caractere `_`.
+
+A expressão refinada fica:
+
+```python
+import re
+
+padrao = re.compile(
+    r"""
+    (?<!\w)
+    CH-
+    [0-9]{4}
+    (?!\w)
+    """,
+    re.VERBOSE,
+)
+```
+
+Agora, o padrão também impede correspondências junto de letras acentuadas.
+
+### 6.4. Quarto pedido: revisar os casos de teste
+
+**Usuário:**
+
+Quero testar se a expressão realmente atende aos requisitos. Pode sugerir casos positivos e negativos, incluindo texto vazio, códigos repetidos e números com algarismos Unicode?
+
+**IA:**
+
+Sim. Recomendo testar códigos válidos e inválidos, incluindo:
+
+- `CH-2048`
+- `(CH-0007)`
+- `CH-1001 e CH-1002`
+- `XCH-2048`
+- `CH-20480`
+- `CH-20A8`
+- `CH-99`
+- `ÁCH-2048`
+- `CH-2048ç`
+- `ID_CH-2048`
+- `CH-１２３４`
+- Texto vazio.
+
+Também é importante testar códigos repetidos e códigos acompanhados de pontuação.
+
+### 6.5. Quinto pedido: analisar legibilidade e limitações
+
+**Usuário:**
+
+A expressão está adequada para a entrega? Explique os recursos utilizados, os riscos de desempenho e se existe alguma alternativa sem regex.
+
+**IA:**
+
+A expressão é adequada para o formato solicitado.
+
+- `(?<!\w)`: impede caracteres de palavra imediatamente antes do código.
+- `CH-`: identifica o prefixo fixo.
+- `[0-9]{4}`: exige exatamente quatro algarismos ASCII.
+- `(?!\w)`: impede caracteres de palavra imediatamente depois.
+- `re.VERBOSE`: permite organizar a expressão em várias linhas e adicionar comentários.
+
+O padrão é simples e não apresenta uma estrutura complexa de repetições que provoque backtracking excessivo.
+
+Uma alternativa seria utilizar métodos de string, como `split()` e `startswith()`. Entretanto, regex facilita a localização de vários códigos dentro de um texto.
+
+### 6.6. Sexto pedido: organizar a versão final
+
+**Usuário:**
+
+Agora reúna a expressão regular final e um exemplo completo em Python, com testes automatizados para verificar os casos positivos e negativos.
+
+**IA:**
+
+A versão final pode ser organizada assim:
+
+```python
+import re
+
+PADRAO_FINAL = re.compile(
+    r"""
+    (?<!\w)
+    CH-
+    [0-9]{4}
+    (?!\w)
+    """,
+    re.VERBOSE,
+)
+
+CASOS_TESTE = {
+    "": [],
+    "Chamado CH-2048 aberto hoje.": ["CH-2048"],
     "(CH-0007)": ["CH-0007"],
+    "CH-1001 e CH-1002": ["CH-1001", "CH-1002"],
     "XCH-2048": [],
     "CH-20480": [],
     "CH-20A8": [],
-    "": [],
+    "CH-99": [],
+    "Código ÁCH-2048": [],
+    "CH-2048ç": [],
+    "ID_CH-2048": [],
+    "CH-１２３４": [],
 }
 
-for texto, esperado in casos.items():
-    obtido = PADRAO.findall(texto)
-    assert obtido == esperado, (
-        f"Entrada: {texto!r}; obtido: {obtido}; esperado: {esperado}"
+for texto, esperado in CASOS_TESTE.items():
+    resultado = PADRAO_FINAL.findall(texto)
+
+    assert resultado == esperado, (
+        f"Falha: {texto!r} | "
+        f"Obtido: {resultado} | "
+        f"Esperado: {esperado}"
     )
 
-print("Todos os testes passaram.")
+print("Todos os testes passaram!")
 ```
 
-Os lookarounds `(?<!...)` e `(?!...)` verificam o caractere anterior e o seguinte sem incluí-los na correspondência. Aqui, `[0-9]` deixa explícito que o formato aceita algarismos ASCII. Se a especificação permitir outros algarismos Unicode ou definir outros separadores, isso deve ser decidido e testado explicitamente.
-
-**Etapa C — Diagnosticar e refinar (12 min)**
-
-Se um teste falhar, não peça apenas “corrija a regex”. Envie à IA um relato reproduzível:
-
-> A regex anterior foi `...` e o código de teste foi `...`. Para a entrada `...`, obtive `...`, mas esperava `...`. O requisito é `...`. Explique a causa provável, proponha a menor alteração necessária e atualize a lista de testes, incluindo um caso que confirme que a correção não quebrou o comportamento anterior.
-
-Registre cada iteração: prompt, resposta, teste que falhou, diagnóstico e alteração feita. Confira se a mudança resolveu o contraexemplo sem introduzir falsos positivos.
-
-**Etapa D — Revisar legibilidade e riscos (10 min)**
-
-Peça à IA uma explicação por partes e uma forma legível com `re.VERBOSE`. Depois, a dupla deve revisar a solução sem depender da explicação da IA:
-
-- Os limites do identificador estão especificados com clareza?
-- Os exemplos negativos são rejeitados?
-- Há uma forma mais simples de resolver com `str` methods?
-- A regex pode ser lida e mantida por outra pessoa?
-- O padrão e o tamanho da entrada são controlados? Há motivo para se preocupar com backtracking excessivo?
-
-### 3. Trabalho livre e socialização — 20 minutos
-
-Escolham uma extensão: aceitar mais de um prefixo, extrair todos os códigos de um texto, ou comparar uma solução com regex a uma solução com `str` methods. Criem pelo menos dois testes adicionais e façam revisão cruzada com outra dupla. Cada dupla apresenta em até um minuto uma falha encontrada, como a corrigiu e uma limitação que permaneceu.
-
----
-
-## Conteúdo de referência
-
-### Como escrever um bom prompt de programação
-
-Um prompt útil fornece:
-
-1. **Contexto**: linguagem, biblioteca e finalidade.
-2. **Requisitos observáveis**: o que deve ser aceito e rejeitado.
-3. **Exemplos**: entradas positivas e negativas.
-4. **Restrições**: por exemplo, evitar correspondências parciais ou não usar bibliotecas externas.
-5. **Formato da resposta**: regex, explicação, testes e limitações.
-6. **Pedido de incerteza**: solicitar que a IA indique ambiguidades em vez de inventar requisitos.
-
-A resposta da IA não substitui testes. Uma regex pode passar nos exemplos fornecidos e ainda falhar em casos de borda não considerados.
-
-### Guloso e não guloso
-
-Quantificadores como `*` e `+` são gulosos por padrão: tentam consumir o máximo possível, voltando atrás quando necessário. As versões não gulosas `*?` e `+?` tentam consumir o mínimo possível.
-
-```python
-import re
-
-texto = "<a>primeiro</a> e <a>segundo</a>"
-print(re.findall(r"<a>.*</a>", texto))   # uma correspondência ampla
-print(re.findall(r"<a>.*?</a>", texto)) # duas correspondências menores
-```
-
-O quantificador não guloso não transforma regex em parser de HTML: atributos, comentários, conteúdo especial e aninhamento tornam essa abordagem frágil.
-
-### Lookahead e lookbehind
-
-- `(?=...)`: *lookahead* positivo; exige que algo venha a seguir, sem consumir esse trecho.
-- `(?!...)`: *lookahead* negativo; exige que algo não venha a seguir.
-- `(?<=...)`: *lookbehind* positivo; exige uma condição imediatamente anterior, sem incluí-la na correspondência.
-- `(?<!...)`: *lookbehind* negativo.
-
-No módulo `re` do Python, lookbehind deve ter largura fixa. Verifique a documentação e teste a expressão no ambiente da atividade antes de depender de um padrão mais complexo.
-
-### `re.VERBOSE`
-
-Com `re.VERBOSE` (ou `re.X`), espaços e comentários podem tornar uma expressão longa mais fácil de revisar. Espaços literais precisam ser escapados ou representados explicitamente quando forem significativos. Prefira nomes descritivos para padrões e testes automatizados para explicar o comportamento pretendido.
-
-### Riscos e limites
-
-- **Falsos positivos e falsos negativos**: exemplos insuficientes deixam lacunas na especificação.
-- **Backtracking excessivo (ReDoS)**: certos padrões ambíguos podem ter desempenho muito ruim em entradas cuidadosamente construídas. Evite padrões excessivamente complexos, limite o tamanho das entradas quando apropriado, use testes e medições seguros e revise padrões antes da produção. Não execute demonstrações de padrões potencialmente catastróficos em serviços ou sistemas compartilhados.
-- **Validação semântica**: uma regex pode verificar o formato superficial de um CPF, mas não deve ser tratada como validação completa; dígitos verificadores exigem lógica própria, além de regras de negócio.
-- **Estruturas aninhadas**: HTML, XML e linguagens com aninhamento devem ser analisados com parsers apropriados, não com uma regex improvisada.
-- **Privacidade**: substitua dados reais por exemplos sintéticos antes de consultar ferramentas de IA. Não envie senhas, tokens, dados pessoais ou informações internas.
-- **Autoria e transparência**: siga as regras da disciplina e declare/cite o uso de IA quando solicitado. Você continua responsável por compreender, testar e apresentar o código.
-
-### Quando não usar regex
-
-Prefira ferramentas específicas quando forem mais simples e seguras:
-
-- `str.startswith`, `str.endswith`, `str.split` ou `str.replace` para operações simples com texto;
-- `json` para ler e validar a estrutura de JSON;
-- `datetime` para interpretar datas e horários;
-- parsers de HTML/XML para documentos estruturados;
-- código de validação semântica para regras que dependem de cálculos ou contexto.
-
----
-
-## Avaliação formativa
-
-A dupla deve entregar um registro breve contendo:
-
-1. O requisito em linguagem natural e os exemplos positivos/negativos.
-2. O prompt inicial e a regex sugerida.
-3. Os testes executados e ao menos um contraexemplo, real ou criado para desafiar a hipótese.
-4. O diagnóstico e o prompt de refinamento.
-5. A versão final, sua explicação e uma limitação ou alternativa à regex.
-6. Uma declaração sobre o uso de IA, conforme as orientações da disciplina.
-
-**Critérios de sucesso:** testes reproduzíveis; correção nos casos especificados; explicação compreensível; consideração de casos de borda, privacidade e desempenho; e capacidade de justificar quando a regex é ou não apropriada. O objetivo não é obter a regex mais curta, mas demonstrar um processo de verificação responsável.
+A expressão final atende aos critérios definidos e pode ser utilizada na implementação da atividade.
